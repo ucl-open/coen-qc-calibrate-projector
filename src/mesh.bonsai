@@ -166,7 +166,7 @@
                     <io:Overwrite>true</io:Overwrite>
                     <io:Suffix>None</io:Suffix>
                     <io:IncludeHeader>true</io:IncludeHeader>
-                    <orl:AutoFlush>false</orl:AutoFlush>
+                    <orl:AutoFlush>true</orl:AutoFlush>
                     <orl:PublishRows>false</orl:PublishRows>
                   </Expression>
                   <Expression xsi:type="WorkflowOutput" />
