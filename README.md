@@ -8,7 +8,7 @@ Run it from app-rig-control's Calibrations page. It is an open-rigs project unde
 
 ## Bonsai Measures, app-rig-control Computes
 
-These workflows drive the display and the board and write the raw ramp or points, nothing more. They have no C# of their own. The lookup, its record and the backups are written by app-rig-control's Python (`calibrations.py`, `fit_run` and `write_gamma`), with tests, once the run has completed. The lab's rule (Pip, 7 Nov 2026) is that fits and derived files are tested Python, never C# in a workflow.
+These workflows drive the display and the board and write the raw ramp or points, nothing more. They have no C# of their own. The lookup or the mesh, its record and the backups are written by app-rig-control's Python (`calibrations.py`, `fit_run` with `write_gamma` or `write_mesh`), with tests, once the run has completed. The lab's rule (Pip, 7 Nov 2026) is that fits and derived files are tested Python, never C# in a workflow.
 
 ## What It Takes
 
@@ -46,11 +46,13 @@ A ramp whose white is no brighter than its black is refused and no lookup is wri
 
 - **The hardware** is the gamma's: `ReadyGate`, `BehaviorBoard` and `ClockFromBoard` (`SetClock` false) from rig.yml, and `RawProjectorDisplay` on `DisplayDevice`, with no mesh and no gamma. Nothing reads the board; it is there because the lab's rules give every workflow one clock. **Ready** once the board's time is read and the window draws its first frame (`DisplayReady`).
 - **The grid**: `Azimuths` (default 7) evenly over `AzimuthSpan` (270 degrees, so -135 to 135), and `Elevations` (default 6) evenly from `LowerElevation` (-22.5) to `UpperElevation` (82.5): 42 points by default. They are visited row by row from the bottom, each row from left to right.
-- **Start Calibration** puts a red crosshair at the centre with point 1 as the target. The `target` metric names each target, such as `Point 5 of 42: Azimuth 45°, Elevation -22.5°`.
-- **The keys**: the arrows move the crosshair, 0.005 a press in normalised device coordinates, 0.05 with Shift held, never past the screen's edge; Space saves the point and moves to the next, the crosshair staying where it was; Backspace goes back one point. The keys are read from the whole keyboard (Bonsai's global hook), whichever window has focus, and still reach that window too, so leave the focus on something a Space cannot press. The arrows keep av-dome's directions, which suited its projector: Right lowers `x` and Down raises `y`.
+- **Start Calibration** puts a red crosshair at the centre with point 1 as the target. The `target` metric names each target, such as `Point 10 of 42: Azimuth -45°, Elevation -1.5°`.
+- **The keys**: the arrows move the crosshair, 0.005 a press in normalised device coordinates, 0.05 with Shift held, never past the screen's edge; Space saves the point and moves to the next, the crosshair staying where it was; Backspace goes back one point. The keys are read from the whole keyboard (Bonsai's global hook), whichever window has focus, and still reach that window too; app-rig-control's Calibrations page lets no button of its own hold the focus while the run goes, so a Space presses nothing there. The arrows keep av-dome's directions, which suited its projector: Right lowers `x` and Down raises `y`.
 - **Finished** once the last point is saved; the `points` metric says how many points were saved.
 
 It writes `calibration\Projector-MeshPoints.csv` beside rig.yml with OpenRigs.Logging's `CsvWriter`, replaced each run: columns `point` (1 to 42), `x` and `y` (the crosshair, -1 to 1, as av-dome wrote them), `azimuth` and `elevation` (the target, degrees). One row is written per Space, so a point saved again after Backspace has two rows; the last one counts.
+
+Once the run completes, app-rig-control's `write_mesh` interpolates the points to the 30 by 30 `calibration\Projector-Mesh.csv` that rig.yml's `projector.meshPath` names, as av-dome's MeshMapping script did (modified Akima along each elevation, then up each column, y turned over, clipped to the screen), with its record `Projector-Mesh.json`, the mesh it replaces kept in `_backups\`. A run that is not a full grid writes nothing.
 
 ## Setup
 
