@@ -6,7 +6,7 @@ History is in `git log`.
 
 - Rig check on one dome before relying on the lib window (`RawProjectorDisplay`; ProjectorWindowTests open a window, so CI skips them). Before updating, run Calibrate with the old window and keep `Projector-GammaRamp.csv` and `Projector-Gamma.bmp`. After: black at Start, each level fills the image, Finished; the ramps agree within photodiode noise and the LUTs within 1-2 values; Stop mid-ramp closes the window and exits; `DisplayDevice=Sixth` stops at Start naming `RawProjectorDisplay`.
 - Run it on a dome: it builds, and app-rig-control's fit is tested on synthetic ramps; the first run needs someone at the dome.
-- Mesh mapping joins it here; until then it is done by hand with av-dome's `src\MeshMapping`.
+- Run `src\mesh.bonsai` on GREEN-DOME-1 and compare app-rig-control's `Projector-Mesh.csv` with the hand-made one in use: check the arrow directions, that the crosshair sits on each mark it names, and that Stop mid-run closes the window.
 
 ## Decided
 

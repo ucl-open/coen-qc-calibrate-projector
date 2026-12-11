@@ -1,0 +1,639 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<WorkflowBuilder Version="2.9.0"
+                 xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                 xmlns:rx="clr-namespace:Bonsai.Reactive;assembly=Bonsai.Core"
+                 xmlns:orc="clr-namespace:OpenRigs.Core;assembly=OpenRigs.Core"
+                 xmlns:orcl="clr-namespace:OpenRigs.Control;assembly=OpenRigs.Control"
+                 xmlns:scr="clr-namespace:Bonsai.Scripting.Expressions;assembly=Bonsai.Scripting.Expressions"
+                 xmlns:wie="clr-namespace:Bonsai.Windows.Input;assembly=Bonsai.Windows.Input"
+                 xmlns:io="clr-namespace:Bonsai.IO;assembly=Bonsai.System"
+                 xmlns:orl="clr-namespace:OpenRigs.Logging;assembly=OpenRigs.Logging"
+                 xmlns:lv="clr-namespace:OpenRigs.LiveView;assembly=OpenRigs.LiveView"
+                 xmlns="https://bonsai-rx.org/2018/workflow">
+  <Description>Maps a dome projector's mesh by hand: the person moves a red crosshair on the projector's raw display (OpenRigs.Vision RawProjectorDisplay: no mesh mapping, no gamma correction) onto each physical mark in the dome, one target at a time, and saves where it sits. The targets are a grid of Azimuths by Elevations, evenly spaced over AzimuthSpan (centred on 0) and LowerElevation to UpperElevation, visited row by row from the bottom, each row left to right. Keys (Bonsai.Windows.Input, the global keyboard hook, as av-dome's MeshMapping_generate_crosshairs had them): the arrows move the crosshair in normalised device coordinates, 0.005 a press or 0.05 with Shift held, kept within -1 to 1; Space saves the point and moves on; Backspace goes back one point. Each save is a row of calibration\Projector-MeshPoints.csv beside this machine's rig.yml (point, x, y, azimuth, elevation; replaced every run). It measures only: app-rig-control's Python turns the points into the mesh. The board and its clock are the lab's device pieces from rig.yml (ReadLabRig, BehaviorBoard, ClockFromBoard with SetClock false, ReadyGate), as in the gamma workflow (main.bonsai): the lab's rules want one clock in every workflow, and the mesh run reads nothing from the board. A calibration has no experiment folder (OpenRigs.Logging NoExperimentFolder), so no piece logs. Ready once the board's time is read and the display draws its first frame; Start shows the crosshair at the centre on point 1; Finished once the last point is saved.</Description>
+  <Workflow>
+    <Nodes>
+      <Expression xsi:type="ExternalizedMapping">
+        <Property Name="ConfigRoot" DisplayName="ConfigRoot" Description="The root under which each machine has its own configuration directory, &lt;ConfigRoot&gt;\&lt;RIG&gt;\rig.yml; the points are written into calibration\ there." />
+      </Expression>
+      <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Devices:ReadLabRig.bonsai">
+        <Description>This machine's rig.yml (ConfigRoot\&lt;RIG&gt;\rig.yml) read once into the lab rig model: RigConfigs, RigFile and ConfigRoot, which every device piece reads. First, before anything that reads them.</Description>
+        <ConfigRoot>C:\Coen-Lab-Local\RigConfigs</ConfigRoot>
+      </Expression>
+      <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Logging:NoExperimentFolder.bonsai">
+      </Expression>
+      <Expression xsi:type="ExternalizedMapping">
+        <Property Name="SubjectId" />
+        <Property Name="SessionId" />
+        <Property Name="LaunchId" Description="The launcher's run id; the launch's own, from app-rig-control." />
+      </Expression>
+      <Expression xsi:type="GroupWorkflow">
+        <Name>Initialization</Name>
+        <Description>The experiment controller (OpenRigs.Control, ExperimentControl) over TCP 5561, which the rig agent relays. Reports Recording at Go.</Description>
+        <Workflow>
+          <Nodes>
+            <Expression xsi:type="ExternalizedMapping">
+              <Property Name="SubjectId" />
+              <Property Name="SessionId" />
+              <Property Name="LaunchId" />
+            </Expression>
+            <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Control:ExperimentControl.bonsai">
+              <SubjectId />
+              <SessionId />
+              <LaunchId />
+              <ControlEndpoint>@tcp://127.0.0.1:5561</ControlEndpoint>
+              <Parameters />
+              <Commands />
+            </Expression>
+            <Expression xsi:type="SubscribeSubject">
+              <Name>ExperimentGo</Name>
+            </Expression>
+            <Expression xsi:type="Combinator">
+              <Combinator xsi:type="orcl:ReportPhase">
+                <orcl:Phase>Recording</orcl:Phase>
+              </Combinator>
+            </Expression>
+            <Expression xsi:type="Combinator">
+              <Description>Ends headless Bonsai when it is still running 2 s after the controller's stop: a window or publisher thread held up in teardown (the full-screen projector window, the live view) would keep Bonsai running until the agent's kill; exit code 1 after any other end. Nothing in the editor.</Description>
+              <Combinator xsi:type="orcl:EndAfterStop">
+                <orcl:GraceSeconds>2</orcl:GraceSeconds>
+              </Combinator>
+            </Expression>
+          </Nodes>
+          <Edges>
+            <Edge From="0" To="1" Label="Source1" />
+            <Edge From="2" To="3" Label="Source1" />
+          </Edges>
+        </Workflow>
+      </Expression>
+      <Expression xsi:type="ExternalizedMapping">
+        <Property Name="DisplayDevice" DisplayName="DisplayDevice" Description="The display the dome projector is on (OpenRigs.Vision RawProjectorDisplay). First by default, the display the lab's dome windows open on; app-rig-control does not pass it, so a dome whose projector is not Windows' first display needs it in its launch." />
+      </Expression>
+      <Expression xsi:type="GroupWorkflow">
+        <Name>Hardware</Name>
+        <Description>The lab's device pieces, as in the gamma workflow (main.bonsai): the Ready gate (ReadyGate), the behavior board BehaviorBoard-Main on rig.yml's port (BehaviorBoard) and its time, read and never set (ClockFromBoard, SetClock false). Nothing here reads the board's data: the lab's rules want one clock in every workflow, and a clock needs its board. The projector's window, OpenRigs.Vision RawProjectorDisplay on DisplayDevice, full screen with no mesh mapping and no gamma correction. Ready once the board's time is read (HarpClockRead) and the window has drawn its first frame (DisplayReady, this workflow's own stage, ReadyGate's WorkflowStages).</Description>
+        <Workflow>
+          <Nodes>
+            <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Devices:ReadyGate.bonsai">
+              <PieceStages>HarpClockRead</PieceStages>
+              <WorkflowStages>DisplayReady</WorkflowStages>
+            </Expression>
+            <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Devices:BehaviorBoard.bonsai">
+              <Name>BehaviorBoard-Main</Name>
+              <CommandsSubjectName>BehaviorBoard-Main.Commands</CommandsSubjectName>
+              <DataSubjectName>BehaviorBoard-Main.Data</DataSubjectName>
+            </Expression>
+            <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Devices:ClockFromBoard.bonsai">
+              <Board>BehaviorBoard-Main</Board>
+              <SetClock>false</SetClock>
+              <BoardDataSubjectName>BehaviorBoard-Main.Data</BoardDataSubjectName>
+              <BoardCommandsSubjectName>BehaviorBoard-Main.Commands</BoardCommandsSubjectName>
+            </Expression>
+            <Expression xsi:type="ExternalizedMapping">
+              <Property Name="DisplayDevice" />
+            </Expression>
+            <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Vision:RawProjectorDisplay.bonsai">
+              <DisplayDevice>First</DisplayDevice>
+              <WindowState>Fullscreen</WindowState>
+              <Width>1920</Width>
+              <Height>1080</Height>
+            </Expression>
+            <Expression xsi:type="SubscribeSubject">
+              <Name>DrawStimuli</Name>
+            </Expression>
+            <Expression xsi:type="Combinator">
+              <Combinator xsi:type="rx:Take">
+                <rx:Count>1</rx:Count>
+              </Combinator>
+            </Expression>
+            <Expression xsi:type="Combinator">
+              <Combinator xsi:type="orc:AnnounceStage">
+                <orc:Stage>DisplayReady</orc:Stage>
+              </Combinator>
+            </Expression>
+            <Expression xsi:type="MulticastSubject">
+              <Name>ReadyStages</Name>
+            </Expression>
+          </Nodes>
+          <Edges>
+            <Edge From="3" To="4" Label="Source1" />
+            <Edge From="5" To="6" Label="Source1" />
+            <Edge From="6" To="7" Label="Source1" />
+            <Edge From="7" To="8" Label="Source1" />
+          </Edges>
+        </Workflow>
+      </Expression>
+      <Expression xsi:type="ExternalizedMapping">
+        <Property Name="Azimuths" DisplayName="Azimuths" Description="How many targets in each elevation row, evenly over AzimuthSpan. 7 by default." />
+        <Property Name="Elevations" DisplayName="Elevations" Description="How many elevation rows, evenly from LowerElevation to UpperElevation. 6 by default." />
+        <Property Name="AzimuthSpan" DisplayName="AzimuthSpan" Description="The azimuth the targets span, in degrees, centred on 0: 270 by default, so -135 to 135." />
+        <Property Name="LowerElevation" DisplayName="LowerElevation" Description="The bottom row's elevation, in degrees. -22.5 by default." />
+        <Property Name="UpperElevation" DisplayName="UpperElevation" Description="The top row's elevation, in degrees. 82.5 by default." />
+      </Expression>
+      <Expression xsi:type="GroupWorkflow">
+        <Name>MeshMapping</Name>
+        <Description>At Go: the crosshair at the centre and point 1 the target. Each target is reported as the target metric ("Point 5 of 42: Azimuth 45°, Elevation -22.5°"); each Space writes a row to calibration\Projector-MeshPoints.csv beside rig.yml, RigFile's folder (columns point, x, y, azimuth, elevation; replaced every run). Backspace targets the previous point again, and its next save appends another row for it: app-rig-control's Python keeps the last row of each point. No fit here. Reports how many points were saved as the points metric once the last one is, then Finished.</Description>
+        <Workflow>
+          <Nodes>
+            <Expression xsi:type="SubscribeSubject">
+              <Name>RigFile</Name>
+            </Expression>
+            <Expression xsi:type="Combinator">
+              <Combinator xsi:type="io:GetDirectoryName" />
+            </Expression>
+            <Expression xsi:type="Format">
+              <Format>{0}\calibration\Projector-MeshPoints.csv</Format>
+            </Expression>
+            <Expression xsi:type="rx:SelectMany">
+              <Name>WritePoints</Name>
+              <Description>The points file, opened only once its path is known: a CsvWriter creates its file when the workflow starts, from whatever FileName it has then, and RigFile (an AsyncSubject) arrives a moment later, so a writer mapped from it directly writes into the workflow's own folder. Started by the path, it writes the rows MeshPoints carries.</Description>
+              <Workflow>
+                <Nodes>
+                  <Expression xsi:type="WorkflowInput">
+                    <Name>Source1</Name>
+                  </Expression>
+                  <Expression xsi:type="PropertyMapping">
+                    <PropertyMappings>
+                      <Property Name="FileName" />
+                    </PropertyMappings>
+                  </Expression>
+                  <Expression xsi:type="SubscribeSubject">
+                    <Name>MeshPoints</Name>
+                  </Expression>
+                  <Expression xsi:type="orl:CsvWriter">
+                    <io:FileName>Projector-MeshPoints.csv</io:FileName>
+                    <io:Append>false</io:Append>
+                    <io:Overwrite>true</io:Overwrite>
+                    <io:Suffix>None</io:Suffix>
+                    <io:IncludeHeader>true</io:IncludeHeader>
+                    <orl:AutoFlush>true</orl:AutoFlush>
+                    <orl:PublishRows>false</orl:PublishRows>
+                  </Expression>
+                  <Expression xsi:type="WorkflowOutput" />
+                </Nodes>
+                <Edges>
+                  <Edge From="0" To="1" Label="Source1" />
+                  <Edge From="1" To="3" Label="Source2" />
+                  <Edge From="2" To="3" Label="Source1" />
+                  <Edge From="3" To="4" Label="Source1" />
+                </Edges>
+              </Workflow>
+            </Expression>
+            <Expression xsi:type="ExternalizedMapping">
+              <Property Name="Azimuths" DisplayName="Azimuths" />
+              <Property Name="Elevations" DisplayName="Elevations" />
+              <Property Name="AzimuthSpan" DisplayName="AzimuthSpan" />
+              <Property Name="LowerElevation" DisplayName="LowerElevation" />
+              <Property Name="UpperElevation" DisplayName="UpperElevation" />
+            </Expression>
+            <Expression xsi:type="SubscribeSubject">
+              <Name>ExperimentGo</Name>
+            </Expression>
+            <Expression xsi:type="rx:SelectMany">
+              <Name>Points</Name>
+              <Description>The run, from Go to the last save. The keys (arrows, Shift, Space, Backspace) and the start become steps of one state (Scan): the target's index (0-based) and the crosshair, which stays where the last point was saved, so each point starts there. The state with the grid (MeshGrid's numbers) gives the target and, on a save, the saved point's row; it ends with the save of the last point (Done), that save included. The crosshair, two red bars on DrawStimuli at the crosshair's place in RawProjectorDisplay's view (x times 135, 30 plus y times 52.5, in degrees), is drawn until the first frame after Done, so it ends on the render thread.</Description>
+              <Workflow>
+                <Nodes>
+                  <Expression xsi:type="WorkflowInput">
+                    <Name>Source1</Name>
+                  </Expression>
+                  <Expression xsi:type="ExternalizedMapping">
+                    <Property Name="Value" DisplayName="Azimuths" />
+                  </Expression>
+                  <Expression xsi:type="Combinator">
+                    <Combinator xsi:type="IntProperty">
+                      <Value>7</Value>
+                    </Combinator>
+                  </Expression>
+                  <Expression xsi:type="ExternalizedMapping">
+                    <Property Name="Value" DisplayName="Elevations" />
+                  </Expression>
+                  <Expression xsi:type="Combinator">
+                    <Combinator xsi:type="IntProperty">
+                      <Value>6</Value>
+                    </Combinator>
+                  </Expression>
+                  <Expression xsi:type="ExternalizedMapping">
+                    <Property Name="Value" DisplayName="AzimuthSpan" />
+                  </Expression>
+                  <Expression xsi:type="Combinator">
+                    <Combinator xsi:type="DoubleProperty">
+                      <Value>270</Value>
+                    </Combinator>
+                  </Expression>
+                  <Expression xsi:type="ExternalizedMapping">
+                    <Property Name="Value" DisplayName="LowerElevation" />
+                  </Expression>
+                  <Expression xsi:type="Combinator">
+                    <Combinator xsi:type="DoubleProperty">
+                      <Value>-22.5</Value>
+                    </Combinator>
+                  </Expression>
+                  <Expression xsi:type="ExternalizedMapping">
+                    <Property Name="Value" DisplayName="UpperElevation" />
+                  </Expression>
+                  <Expression xsi:type="Combinator">
+                    <Combinator xsi:type="DoubleProperty">
+                      <Value>82.5</Value>
+                    </Combinator>
+                  </Expression>
+                  <Expression xsi:type="Combinator">
+                    <Combinator xsi:type="rx:Zip" />
+                  </Expression>
+                  <Expression xsi:type="Combinator">
+                    <Combinator xsi:type="rx:Take">
+                      <rx:Count>1</rx:Count>
+                    </Combinator>
+                  </Expression>
+                  <Expression xsi:type="scr:ExpressionTransform">
+                    <Name>MeshGrid</Name>
+                    <scr:Expression>new(Item1 as Azimuths, Item2 as Elevations, Item3 as AzimuthSpan, Item4 as LowerElevation, Item5 as UpperElevation)</scr:Expression>
+                  </Expression>
+                  <Expression xsi:type="scr:ExpressionTransform">
+                    <Name>Start</Name>
+                    <scr:Expression>new(2 as Kind, 0 as Index, 0.0 as X, 0.0 as Y)</scr:Expression>
+                  </Expression>
+                  <Expression xsi:type="Combinator">
+                    <Combinator xsi:type="wie:KeyDown">
+                      <wie:Filter>Down</wie:Filter>
+                      <wie:SuppressRepetitions>false</wie:SuppressRepetitions>
+                    </Combinator>
+                  </Expression>
+                  <Expression xsi:type="Combinator">
+                    <Combinator xsi:type="wie:KeyState">
+                      <wie:Filter>ShiftKey</wie:Filter>
+                    </Combinator>
+                  </Expression>
+                  <Expression xsi:type="scr:ExpressionTransform">
+                    <scr:Expression>new(0 as Kind, 0 as Index, 0.0 as X, (it ? 0.05 : 0.005) as Y)</scr:Expression>
+                  </Expression>
+                  <Expression xsi:type="Combinator">
+                    <Combinator xsi:type="wie:KeyDown">
+                      <wie:Filter>Up</wie:Filter>
+                      <wie:SuppressRepetitions>false</wie:SuppressRepetitions>
+                    </Combinator>
+                  </Expression>
+                  <Expression xsi:type="Combinator">
+                    <Combinator xsi:type="wie:KeyState">
+                      <wie:Filter>ShiftKey</wie:Filter>
+                    </Combinator>
+                  </Expression>
+                  <Expression xsi:type="scr:ExpressionTransform">
+                    <scr:Expression>new(0 as Kind, 0 as Index, 0.0 as X, (it ? -0.05 : -0.005) as Y)</scr:Expression>
+                  </Expression>
+                  <Expression xsi:type="Combinator">
+                    <Combinator xsi:type="wie:KeyDown">
+                      <wie:Filter>Right</wie:Filter>
+                      <wie:SuppressRepetitions>false</wie:SuppressRepetitions>
+                    </Combinator>
+                  </Expression>
+                  <Expression xsi:type="Combinator">
+                    <Combinator xsi:type="wie:KeyState">
+                      <wie:Filter>ShiftKey</wie:Filter>
+                    </Combinator>
+                  </Expression>
+                  <Expression xsi:type="scr:ExpressionTransform">
+                    <scr:Expression>new(0 as Kind, 0 as Index, (it ? -0.05 : -0.005) as X, 0.0 as Y)</scr:Expression>
+                  </Expression>
+                  <Expression xsi:type="Combinator">
+                    <Combinator xsi:type="wie:KeyDown">
+                      <wie:Filter>Left</wie:Filter>
+                      <wie:SuppressRepetitions>false</wie:SuppressRepetitions>
+                    </Combinator>
+                  </Expression>
+                  <Expression xsi:type="Combinator">
+                    <Combinator xsi:type="wie:KeyState">
+                      <wie:Filter>ShiftKey</wie:Filter>
+                    </Combinator>
+                  </Expression>
+                  <Expression xsi:type="scr:ExpressionTransform">
+                    <scr:Expression>new(0 as Kind, 0 as Index, (it ? 0.05 : 0.005) as X, 0.0 as Y)</scr:Expression>
+                  </Expression>
+                  <Expression xsi:type="Combinator">
+                    <Combinator xsi:type="wie:KeyDown">
+                      <wie:Filter>Space</wie:Filter>
+                      <wie:SuppressRepetitions>true</wie:SuppressRepetitions>
+                    </Combinator>
+                  </Expression>
+                  <Expression xsi:type="scr:ExpressionTransform">
+                    <scr:Expression>new(1 as Kind, 0 as Index, 0.0 as X, 0.0 as Y)</scr:Expression>
+                  </Expression>
+                  <Expression xsi:type="Combinator">
+                    <Combinator xsi:type="wie:KeyDown">
+                      <wie:Filter>Back</wie:Filter>
+                      <wie:SuppressRepetitions>true</wie:SuppressRepetitions>
+                    </Combinator>
+                  </Expression>
+                  <Expression xsi:type="scr:ExpressionTransform">
+                    <scr:Expression>new(-1 as Kind, 0 as Index, 0.0 as X, 0.0 as Y)</scr:Expression>
+                  </Expression>
+                  <Expression xsi:type="Combinator">
+                    <Combinator xsi:type="rx:Merge" />
+                  </Expression>
+                  <Expression xsi:type="rx:Scan">
+                    <Name>Step</Name>
+                    <Description>Kind is the step: 2 the start (the seed: point 1, crosshair at 0,0), 0 an arrow (the crosshair moves, kept within -1 to 1), 1 a save (the index moves on), -1 back (the index moves back, never below 0).</Description>
+                    <Workflow>
+                      <Nodes>
+                        <Expression xsi:type="WorkflowInput">
+                          <Name>Source1</Name>
+                        </Expression>
+                        <Expression xsi:type="scr:ExpressionTransform">
+                          <scr:Expression>new(Value.Kind as Kind, (Value.Kind == 1 || Value.Kind == -1 ? Math.Max(0, Accumulation.Index + Value.Kind) : Accumulation.Index) as Index, (Value.Kind == 0 ? Math.Max(-1.0, Math.Min(1.0, Accumulation.X + Value.X)) : Accumulation.X) as X, (Value.Kind == 0 ? Math.Max(-1.0, Math.Min(1.0, Accumulation.Y + Value.Y)) : Accumulation.Y) as Y)</scr:Expression>
+                        </Expression>
+                        <Expression xsi:type="WorkflowOutput" />
+                      </Nodes>
+                      <Edges>
+                        <Edge From="0" To="1" Label="Source1" />
+                        <Edge From="1" To="2" Label="Source1" />
+                      </Edges>
+                    </Workflow>
+                  </Expression>
+                  <Expression xsi:type="Combinator">
+                    <Combinator xsi:type="rx:CombineLatest" />
+                  </Expression>
+                  <Expression xsi:type="scr:ExpressionTransform">
+                    <Name>Targets</Name>
+                    <Description>The target (Index, 0-based: row Index / Azimuths from the bottom, column Index % Azimuths from the left) and, for a save, the saved point (Index after the save, 1-based, so the target before it). Done on the save of the last point.</Description>
+                    <scr:Expression>new(
+Item1.Kind as Kind,
+Item1.X as X,
+Item1.Y as Y,
+Item2.Azimuths * Item2.Elevations as Total,
+(Item1.Kind == 1 &amp;&amp; Item1.Index &gt;= Item2.Azimuths * Item2.Elevations) as Done,
+Item1.Index + 1 as TargetPoint,
+(Item2.Azimuths &gt; 1 ? double(Item1.Index % Item2.Azimuths) * Item2.AzimuthSpan / (Item2.Azimuths - 1) - Item2.AzimuthSpan / 2 : 0.0) as TargetAzimuth,
+(Item2.Elevations &gt; 1 ? Item2.LowerElevation + double(Item1.Index / Item2.Azimuths) * (Item2.UpperElevation - Item2.LowerElevation) / (Item2.Elevations - 1) : Item2.LowerElevation) as TargetElevation,
+Item1.Index as SavedPoint,
+(Item2.Azimuths &gt; 1 ? double((Item1.Index - 1) % Item2.Azimuths) * Item2.AzimuthSpan / (Item2.Azimuths - 1) - Item2.AzimuthSpan / 2 : 0.0) as SavedAzimuth,
+(Item2.Elevations &gt; 1 ? Item2.LowerElevation + double((Item1.Index - 1) / Item2.Azimuths) * (Item2.UpperElevation - Item2.LowerElevation) / (Item2.Elevations - 1) : Item2.LowerElevation) as SavedElevation)</scr:Expression>
+                  </Expression>
+                  <Expression xsi:type="rx:TakeWhile">
+                    <Workflow>
+                      <Nodes>
+                        <Expression xsi:type="WorkflowInput">
+                          <Name>Source1</Name>
+                        </Expression>
+                        <Expression xsi:type="scr:ExpressionTransform">
+                          <scr:Expression>!Done</scr:Expression>
+                        </Expression>
+                        <Expression xsi:type="WorkflowOutput" />
+                      </Nodes>
+                      <Edges>
+                        <Edge From="0" To="1" Label="Source1" />
+                        <Edge From="1" To="2" Label="Source1" />
+                      </Edges>
+                    </Workflow>
+                  </Expression>
+                  <Expression xsi:type="rx:Condition">
+                    <Name>Done</Name>
+                    <Workflow>
+                      <Nodes>
+                        <Expression xsi:type="WorkflowInput">
+                          <Name>Source1</Name>
+                        </Expression>
+                        <Expression xsi:type="MemberSelector">
+                          <Selector>Done</Selector>
+                        </Expression>
+                        <Expression xsi:type="WorkflowOutput" />
+                      </Nodes>
+                      <Edges>
+                        <Edge From="0" To="1" Label="Source1" />
+                        <Edge From="1" To="2" Label="Source1" />
+                      </Edges>
+                    </Workflow>
+                  </Expression>
+                  <Expression xsi:type="Combinator">
+                    <Combinator xsi:type="rx:Take">
+                      <rx:Count>1</rx:Count>
+                    </Combinator>
+                  </Expression>
+                  <Expression xsi:type="Combinator">
+                    <Description>Every step up to the last save, that save included, then completes.</Description>
+                    <Combinator xsi:type="rx:Merge" />
+                  </Expression>
+                  <Expression xsi:type="rx:Condition">
+                    <Name>Saved</Name>
+                    <Workflow>
+                      <Nodes>
+                        <Expression xsi:type="WorkflowInput">
+                          <Name>Source1</Name>
+                        </Expression>
+                        <Expression xsi:type="scr:ExpressionTransform">
+                          <scr:Expression>Kind == 1</scr:Expression>
+                        </Expression>
+                        <Expression xsi:type="WorkflowOutput" />
+                      </Nodes>
+                      <Edges>
+                        <Edge From="0" To="1" Label="Source1" />
+                        <Edge From="1" To="2" Label="Source1" />
+                      </Edges>
+                    </Workflow>
+                  </Expression>
+                  <Expression xsi:type="scr:ExpressionTransform">
+                    <scr:Expression>new(SavedPoint as point, X as x, Y as y, SavedAzimuth as azimuth, SavedElevation as elevation)</scr:Expression>
+                  </Expression>
+                  <Expression xsi:type="WorkflowOutput" />
+                  <Expression xsi:type="rx:Condition">
+                    <Name>NewTarget</Name>
+                    <Workflow>
+                      <Nodes>
+                        <Expression xsi:type="WorkflowInput">
+                          <Name>Source1</Name>
+                        </Expression>
+                        <Expression xsi:type="scr:ExpressionTransform">
+                          <scr:Expression>Kind != 0 &amp;&amp; !Done</scr:Expression>
+                        </Expression>
+                        <Expression xsi:type="WorkflowOutput" />
+                      </Nodes>
+                      <Edges>
+                        <Edge From="0" To="1" Label="Source1" />
+                        <Edge From="1" To="2" Label="Source1" />
+                      </Edges>
+                    </Workflow>
+                  </Expression>
+                  <Expression xsi:type="Format">
+                    <Format>Point {0} of {1}: Azimuth {2:0.##}°, Elevation {3:0.##}°</Format>
+                    <Selector>TargetPoint,Total,TargetAzimuth,TargetElevation</Selector>
+                  </Expression>
+                  <Expression xsi:type="Combinator">
+                    <Combinator xsi:type="orcl:ReportMetric">
+                      <orcl:Name>target</orcl:Name>
+                    </Combinator>
+                  </Expression>
+                  <Expression xsi:type="SubscribeSubject">
+                    <Name>DrawStimuli</Name>
+                  </Expression>
+                  <Expression xsi:type="Combinator">
+                    <Combinator xsi:type="rx:CombineLatest" />
+                  </Expression>
+                  <Expression xsi:type="rx:TakeWhile">
+                    <Workflow>
+                      <Nodes>
+                        <Expression xsi:type="WorkflowInput">
+                          <Name>Source1</Name>
+                        </Expression>
+                        <Expression xsi:type="scr:ExpressionTransform">
+                          <scr:Expression>!Item2.Done</scr:Expression>
+                        </Expression>
+                        <Expression xsi:type="WorkflowOutput" />
+                      </Nodes>
+                      <Edges>
+                        <Edge From="0" To="1" Label="Source1" />
+                        <Edge From="1" To="2" Label="Source1" />
+                      </Edges>
+                    </Workflow>
+                  </Expression>
+                  <Expression xsi:type="scr:ExpressionTransform">
+                    <scr:Expression>new(Item2.X * 135.0 as LocationX, 30.0 + Item2.Y * 52.5 as LocationY)</scr:Expression>
+                  </Expression>
+                  <Expression xsi:type="PropertyMapping">
+                    <PropertyMappings>
+                      <Property Name="LocationX" Selector="LocationX" />
+                      <Property Name="LocationY" Selector="LocationY" />
+                    </PropertyMappings>
+                  </Expression>
+                  <Expression xsi:type="MemberSelector">
+                    <Selector>Item1</Selector>
+                  </Expression>
+                  <Expression xsi:type="IncludeWorkflow" Path="BonVision:Primitives.DrawQuad.bonsai">
+                    <ExtentX>6</ExtentX>
+                    <ExtentY>0.2</ExtentY>
+                    <LocationX>0</LocationX>
+                    <LocationY>30</LocationY>
+                    <Layer>0</Layer>
+                    <Angle>0</Angle>
+                    <ColorR>1</ColorR>
+                    <ColorG>0</ColorG>
+                    <ColorB>0</ColorB>
+                    <ColorA>1</ColorA>
+                  </Expression>
+                  <Expression xsi:type="IncludeWorkflow" Path="BonVision:Primitives.DrawQuad.bonsai">
+                    <ExtentX>0.28</ExtentX>
+                    <ExtentY>4.2</ExtentY>
+                    <LocationX>0</LocationX>
+                    <LocationY>30</LocationY>
+                    <Layer>0</Layer>
+                    <Angle>0</Angle>
+                    <ColorR>1</ColorR>
+                    <ColorG>0</ColorG>
+                    <ColorB>0</ColorB>
+                    <ColorA>1</ColorA>
+                  </Expression>
+                </Nodes>
+                <Edges>
+                  <Edge From="1" To="2" Label="Source1" />
+                  <Edge From="3" To="4" Label="Source1" />
+                  <Edge From="5" To="6" Label="Source1" />
+                  <Edge From="7" To="8" Label="Source1" />
+                  <Edge From="9" To="10" Label="Source1" />
+                  <Edge From="2" To="11" Label="Source1" />
+                  <Edge From="4" To="11" Label="Source2" />
+                  <Edge From="6" To="11" Label="Source3" />
+                  <Edge From="8" To="11" Label="Source4" />
+                  <Edge From="10" To="11" Label="Source5" />
+                  <Edge From="11" To="12" Label="Source1" />
+                  <Edge From="12" To="13" Label="Source1" />
+                  <Edge From="0" To="14" Label="Source1" />
+                  <Edge From="15" To="16" Label="Source1" />
+                  <Edge From="16" To="17" Label="Source1" />
+                  <Edge From="18" To="19" Label="Source1" />
+                  <Edge From="19" To="20" Label="Source1" />
+                  <Edge From="21" To="22" Label="Source1" />
+                  <Edge From="22" To="23" Label="Source1" />
+                  <Edge From="24" To="25" Label="Source1" />
+                  <Edge From="25" To="26" Label="Source1" />
+                  <Edge From="27" To="28" Label="Source1" />
+                  <Edge From="29" To="30" Label="Source1" />
+                  <Edge From="14" To="31" Label="Source1" />
+                  <Edge From="17" To="31" Label="Source2" />
+                  <Edge From="20" To="31" Label="Source3" />
+                  <Edge From="23" To="31" Label="Source4" />
+                  <Edge From="26" To="31" Label="Source5" />
+                  <Edge From="28" To="31" Label="Source6" />
+                  <Edge From="30" To="31" Label="Source7" />
+                  <Edge From="31" To="32" Label="Source1" />
+                  <Edge From="32" To="33" Label="Source1" />
+                  <Edge From="13" To="33" Label="Source2" />
+                  <Edge From="33" To="34" Label="Source1" />
+                  <Edge From="34" To="35" Label="Source1" />
+                  <Edge From="34" To="36" Label="Source1" />
+                  <Edge From="36" To="37" Label="Source1" />
+                  <Edge From="35" To="38" Label="Source1" />
+                  <Edge From="37" To="38" Label="Source2" />
+                  <Edge From="38" To="39" Label="Source1" />
+                  <Edge From="39" To="40" Label="Source1" />
+                  <Edge From="40" To="41" Label="Source1" />
+                  <Edge From="38" To="42" Label="Source1" />
+                  <Edge From="42" To="43" Label="Source1" />
+                  <Edge From="43" To="44" Label="Source1" />
+                  <Edge From="45" To="46" Label="Source1" />
+                  <Edge From="38" To="46" Label="Source2" />
+                  <Edge From="46" To="47" Label="Source1" />
+                  <Edge From="47" To="48" Label="Source1" />
+                  <Edge From="48" To="49" Label="Source1" />
+                  <Edge From="47" To="50" Label="Source1" />
+                  <Edge From="50" To="51" Label="Source1" />
+                  <Edge From="49" To="51" Label="Source2" />
+                  <Edge From="50" To="52" Label="Source1" />
+                  <Edge From="49" To="52" Label="Source2" />
+                </Edges>
+              </Workflow>
+            </Expression>
+            <Expression xsi:type="rx:PublishSubject">
+              <Name>MeshPoints</Name>
+            </Expression>
+            <Expression xsi:type="MemberSelector">
+              <Selector>point</Selector>
+            </Expression>
+            <Expression xsi:type="Combinator">
+              <Combinator xsi:type="rx:Distinct" />
+            </Expression>
+            <Expression xsi:type="Combinator">
+              <Combinator xsi:type="rx:Count" />
+            </Expression>
+            <Expression xsi:type="Format">
+              <Format>{0} points saved</Format>
+            </Expression>
+            <Expression xsi:type="Combinator">
+              <Combinator xsi:type="orcl:ReportMetric">
+                <orcl:Name>points</orcl:Name>
+              </Combinator>
+            </Expression>
+            <Expression xsi:type="Combinator">
+              <Combinator xsi:type="orcl:ReportPhase">
+                <orcl:Phase>Finished</orcl:Phase>
+              </Combinator>
+            </Expression>
+          </Nodes>
+          <Edges>
+            <Edge From="0" To="1" Label="Source1" />
+            <Edge From="1" To="2" Label="Source1" />
+            <Edge From="2" To="3" Label="Source1" />
+            <Edge From="5" To="6" Label="Source1" />
+            <Edge From="4" To="6" Label="Source2" />
+            <Edge From="6" To="7" Label="Source1" />
+            <Edge From="7" To="8" Label="Source1" />
+            <Edge From="8" To="9" Label="Source1" />
+            <Edge From="9" To="10" Label="Source1" />
+            <Edge From="10" To="11" Label="Source1" />
+            <Edge From="11" To="12" Label="Source1" />
+            <Edge From="12" To="13" Label="Source1" />
+          </Edges>
+        </Workflow>
+      </Expression>
+      <Expression xsi:type="lv:StreamDevices">
+        <Name>LiveView</Name>
+        <Description>Streams every rig.yml device this workflow publishes (its &lt;Device&gt;.Data) to app-rig-control's live view (OpenRigs.LiveView): data on TCP 5556, video on 5558, as in every lab workflow. Last, with nothing feeding it: it finds only subjects built before it.</Description>
+        <lv:DataPort>5556</lv:DataPort>
+        <lv:VideoPort>5558</lv:VideoPort>
+      </Expression>
+    </Nodes>
+    <Edges>
+      <Edge From="0" To="1" Label="Source1" />
+      <Edge From="3" To="4" Label="Source1" />
+      <Edge From="5" To="6" Label="Source1" />
+      <Edge From="7" To="8" Label="Source1" />
+    </Edges>
+  </Workflow>
+</WorkflowBuilder>

@@ -1,6 +1,6 @@
 # coen-qc-calibrate-projector
 
-Calibrates a Coen Lab dome projector. Today it does the gamma: it shows a ramp of grey levels full screen and reads each one's brightness with the Photodiode on the behavior board's ADC0. app-rig-control fits the ramp into the lookup table that BonVision's `GammaCorrection` reads, where the rig's experiment workflows find it. Mesh mapping will join it here; until then it is done by hand with av-dome's `src\MeshMapping`.
+Calibrates a Coen Lab dome projector, in two workflows. The gamma (`src\main.bonsai`) shows a ramp of grey levels full screen and reads each one's brightness with the Photodiode on the behavior board's ADC0. app-rig-control fits the ramp into the lookup table that BonVision's `GammaCorrection` reads, where the rig's experiment workflows find it. The mesh mapping (`src\mesh.bonsai`, [below](#mesh-mapping)) has a person put a crosshair on marks in the dome, one at a time, and writes where each one landed.
 
 Run it from app-rig-control's Calibrations page. It is an open-rigs project under `ExperimentControl`, which the page launches, watches and stops.
 
@@ -8,7 +8,7 @@ Run it from app-rig-control's Calibrations page. It is an open-rigs project unde
 
 ## Bonsai Measures, app-rig-control Computes
 
-This workflow drives the display and the board and writes the raw ramp, nothing more. It has no C# of its own. The lookup, its record and the backups are written by app-rig-control's Python (`calibrations.py`, `fit_run` and `write_gamma`), with tests, once the run has completed. The lab's rule (Pip, 7 Nov 2026) is that fits and derived files are tested Python, never C# in a workflow.
+These workflows drive the display and the board and write the raw ramp or points, nothing more. They have no C# of their own. The lookup or the mesh, its record and the backups are written by app-rig-control's Python (`calibrations.py`, `fit_run` with `write_gamma` or `write_mesh`), with tests, once the run has completed. The lab's rule (Pip, 7 Nov 2026) is that fits and derived files are tested Python, never C# in a workflow.
 
 ## What It Takes
 
@@ -38,8 +38,24 @@ Once the run completes, app-rig-control writes, into the same `calibration\`, wh
 
 A ramp whose white is no brighter than its black is refused and no lookup is written: the photodiode is not facing the screen or not on ADC0. A run that is stopped is not fitted.
 
+## Mesh Mapping
+
+`src\mesh.bonsai` ports av-dome's hand workflow (`src\MeshMapping\MeshMapping_generate_crosshairs.bonsai`) to the lab's pieces. It records where each of a grid of physical marks in the dome lands on the projector's raw display; app-rig-control's Python turns the points into the 30 by 30 mesh. It has no C# of its own.
+
+**Not yet run on a dome.** It builds, and its key handling, order and rows were run headless with scripted keys; the first run with a person at the keyboard needs someone at the dome.
+
+- **The hardware** is the gamma's: `ReadyGate`, `BehaviorBoard` and `ClockFromBoard` (`SetClock` false) from rig.yml, and `RawProjectorDisplay` on `DisplayDevice`, with no mesh and no gamma. Nothing reads the board; it is there because the lab's rules give every workflow one clock. **Ready** once the board's time is read and the window draws its first frame (`DisplayReady`).
+- **The grid**: `Azimuths` (default 7) evenly over `AzimuthSpan` (270 degrees, so -135 to 135), and `Elevations` (default 6) evenly from `LowerElevation` (-22.5) to `UpperElevation` (82.5): 42 points by default. They are visited row by row from the bottom, each row from left to right.
+- **Start Calibration** puts a red crosshair at the centre with point 1 as the target. The `target` metric names each target, such as `Point 10 of 42: Azimuth -45°, Elevation -1.5°`.
+- **The keys**: the arrows move the crosshair, 0.005 a press in normalised device coordinates, 0.05 with Shift held, never past the screen's edge; Space saves the point and moves to the next, the crosshair staying where it was; Backspace goes back one point. The keys are read from the whole keyboard (Bonsai's global hook), whichever window has focus, and still reach that window too; app-rig-control's Calibrations page lets no button of its own hold the focus while the run goes, so a Space presses nothing there. The arrows keep av-dome's directions, which suited its projector: Right lowers `x` and Down raises `y`.
+- **Finished** once the last point is saved; the `points` metric says how many points were saved.
+
+It writes `calibration\Projector-MeshPoints.csv` beside rig.yml with OpenRigs.Logging's `CsvWriter`, replaced each run: columns `point` (1 to 42), `x` and `y` (the crosshair, -1 to 1, as av-dome wrote them), `azimuth` and `elevation` (the target, degrees). One row is written per Space, so a point saved again after Backspace has two rows; the last one counts.
+
+Once the run completes, app-rig-control's `write_mesh` interpolates the points to the 30 by 30 `calibration\Projector-Mesh.csv` that rig.yml's `projector.meshPath` names, as av-dome's MeshMapping script did (modified Akima along each elevation, then up each column, y turned over, clipped to the screen), with its record `Projector-Mesh.json`, the mesh it replaces kept in `_backups\`. A run that is not a full grid writes nothing.
+
 ## Setup
 
 `scripts\deploy.ps1` (or `.bonsai\Setup.ps1`) installs Bonsai and the packages: it syncs the `.venv` from `uv.lock` (uv must be on PATH), then runs the lab's one Bonsai setup from the open-rigs it pins, which also removes package folders `Bonsai.config` no longer names. The lab's packages come from lib-open-rigs; never bump them here by hand.
 
-Check a change without launching Bonsai: `uv run pytest` (`tests\test_workflow.py`, the lab's `workflow_lint` rules) and `scripts\check-workflow.ps1` (lib-open-rigs' check-workflow, from the open-rigs this repo pins; run `.bonsai\Setup.ps1` first).
+Check a change without launching Bonsai: `uv run pytest` (`tests\test_workflow.py`, the lab's `workflow_lint` rules, on both workflows) and `scripts\check-workflow.ps1` (lib-open-rigs' check-workflow, from the open-rigs this repo pins, on every workflow in `src`; run `.bonsai\Setup.ps1` first).
