@@ -2,26 +2,26 @@
 <WorkflowBuilder Version="2.9.0"
                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
                  xmlns:rx="clr-namespace:Bonsai.Reactive;assembly=Bonsai.Core"
-                 xmlns:orc="clr-namespace:OpenRigs.Core;assembly=OpenRigs.Core"
-                 xmlns:orcl="clr-namespace:OpenRigs.Control;assembly=OpenRigs.Control"
+                 xmlns:orc="clr-namespace:CoenRigs.Core;assembly=CoenRigs.Core"
+                 xmlns:orcl="clr-namespace:CoenRigs.Control;assembly=CoenRigs.Control"
                  xmlns:harp="clr-namespace:Bonsai.Harp;assembly=Bonsai.Harp"
                  xmlns:beh="clr-namespace:Harp.Behavior;assembly=Harp.Behavior"
                  xmlns:scr="clr-namespace:Bonsai.Scripting.Expressions;assembly=Bonsai.Scripting.Expressions"
                  xmlns:io="clr-namespace:Bonsai.IO;assembly=Bonsai.System"
-                 xmlns:orl="clr-namespace:OpenRigs.Logging;assembly=OpenRigs.Logging"
-                 xmlns:lv="clr-namespace:OpenRigs.LiveView;assembly=OpenRigs.LiveView"
+                 xmlns:orl="clr-namespace:CoenRigs.Logging;assembly=CoenRigs.Logging"
+                 xmlns:lv="clr-namespace:CoenRigs.LiveView;assembly=CoenRigs.LiveView"
                  xmlns="https://bonsai-rx.org/2018/workflow">
-  <Description>Calibrates a dome projector's gamma: shows a ramp of grey levels full screen, reads each one's brightness from the Photodiode on the behavior board's ADC0 (AnalogInput0), and writes each level and its reading to calibration\Projector-GammaRamp.csv beside this machine's rig.yml. It measures only: app-rig-control fits the ramp once the run completes and writes the lookup table BonVision's GammaCorrection reads (calibration\Projector-Gamma.bmp, with Projector-Gamma.json recording the ramp and who ran it; the files it replaces go to calibration\_backups\). The board and its clock are the lab's device pieces, each from this machine's rig.yml (ReadLabRig, BehaviorBoard, ClockFromBoard with SetClock false, ReadyGate); a calibration has no experiment folder (OpenRigs.Logging NoExperimentFolder), so no piece logs. The window is OpenRigs.Vision's RawProjectorDisplay: the projector's window with no mesh mapping and no gamma correction, black until a level is drawn on DrawStimuli. DisplayDevice is left at First, as av-dome's window is (app-rig-control passes it to neither); a display the machine lacks stops the workflow at Start. Ready once the board's time is read and the photodiode's first reading arrives; Go runs the ramp; Finished once every level is written.</Description>
+  <Description>Calibrates a dome projector's gamma: shows a ramp of grey levels full screen, reads each one's brightness from the Photodiode on the behavior board's ADC0 (AnalogInput0), and writes each level and its reading to calibration\Projector-GammaRamp.csv beside this machine's rig.yml. It measures only: app-rig-control fits the ramp once the run completes and writes the lookup table BonVision's GammaCorrection reads (calibration\Projector-Gamma.bmp, with Projector-Gamma.json recording the ramp and who ran it; the files it replaces go to calibration\_backups\). The board and its clock are the lab's device pieces, each from this machine's rig.yml (ReadLabRig, BehaviorBoard, ClockFromBoard with SetClock false, ReadyGate); a calibration has no experiment folder (CoenRigs.Logging NoExperimentFolder), so no piece logs. The window is CoenRigs.Vision's RawProjectorDisplay: the projector's window with no mesh mapping and no gamma correction, black until a level is drawn on DrawStimuli. DisplayDevice is left at First, as av-dome's window is (app-rig-control passes it to neither); a display the machine lacks stops the workflow at Start. Ready once the board's time is read and the photodiode's first reading arrives; Go runs the ramp; Finished once every level is written.</Description>
   <Workflow>
     <Nodes>
       <Expression xsi:type="ExternalizedMapping">
         <Property Name="ConfigRoot" DisplayName="ConfigRoot" Description="The root under which each machine has its own configuration directory, &lt;ConfigRoot&gt;\&lt;RIG&gt;\rig.yml; the ramp is written into calibration\ there." />
       </Expression>
-      <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Devices:ReadLabRig.bonsai">
+      <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Rigs:ReadLabRig.bonsai">
         <Description>This machine's rig.yml (ConfigRoot\&lt;RIG&gt;\rig.yml) read once into the lab rig model: RigConfigs, RigFile and ConfigRoot, which every device piece reads. First, before anything that reads them.</Description>
         <ConfigRoot>C:\Coen-Lab-Local\RigConfigs</ConfigRoot>
       </Expression>
-      <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Logging:NoExperimentFolder.bonsai">
+      <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Logging:NoExperimentFolder.bonsai">
       </Expression>
       <Expression xsi:type="ExternalizedMapping">
         <Property Name="SubjectId" />
@@ -30,7 +30,7 @@
       </Expression>
       <Expression xsi:type="GroupWorkflow">
         <Name>Initialization</Name>
-        <Description>The experiment controller (OpenRigs.Control, ExperimentControl) over TCP 5561, which the rig agent relays. Reports Recording at Go.</Description>
+        <Description>The experiment controller (CoenRigs.Control, ExperimentControl) over TCP 5561, which the rig agent relays. Reports Recording at Go.</Description>
         <Workflow>
           <Nodes>
             <Expression xsi:type="ExternalizedMapping">
@@ -38,7 +38,7 @@
               <Property Name="SessionId" />
               <Property Name="LaunchId" />
             </Expression>
-            <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Control:ExperimentControl.bonsai">
+            <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Control:ExperimentControl.bonsai">
               <SubjectId />
               <SessionId />
               <LaunchId />
@@ -68,23 +68,23 @@
         </Workflow>
       </Expression>
       <Expression xsi:type="ExternalizedMapping">
-        <Property Name="DisplayDevice" DisplayName="DisplayDevice" Description="The display the dome projector is on (OpenRigs.Vision RawProjectorDisplay). First by default, the display the lab's dome windows open on; app-rig-control does not pass it, so a dome whose projector is not Windows' first display needs it in calibrations.toml's [projector.rig] and in that dome's own launch." />
+        <Property Name="DisplayDevice" DisplayName="DisplayDevice" Description="The display the dome projector is on (CoenRigs.Vision RawProjectorDisplay). First by default, the display the lab's dome windows open on; app-rig-control does not pass it, so a dome whose projector is not Windows' first display needs it in calibrations.toml's [projector.rig] and in that dome's own launch." />
       </Expression>
       <Expression xsi:type="GroupWorkflow">
         <Name>Hardware</Name>
-        <Description>The lab's device pieces, as in a session (lib-open-rigs building-blocks), never a board opened by hand (Pip, 16 Nov 2026): the Ready gate (ReadyGate), the behavior board BehaviorBoard-Main on rig.yml's port (BehaviorBoard) and its time, read and never set (ClockFromBoard, SetClock false: the board's time, which on a dome follows the timestamp generator; the ramp is timed on Rx timers alone). Its AnalogInput0 (1 kHz, in ADC counts) is published as Photodiode: plug the photodiode facing the screen into the board's ADC0 for the run. Ready once the board's time is read (HarpClockRead) and the first ADC0 reading has arrived (CalibrationReady, this workflow's own stage, ReadyGate's WorkflowStages), so a board sending no analog data stays short of Ready instead of failing at the first level (an empty reading window). The projector's window is here too, as the domes' DomeHardware has it: OpenRigs.Vision RawProjectorDisplay on DisplayDevice, full screen with no mesh mapping and no gamma correction.</Description>
+        <Description>The lab's device pieces, as in a session (lib-coen-rigs building-blocks), never a board opened by hand (Pip, 16 Nov 2026): the Ready gate (ReadyGate), the behavior board BehaviorBoard-Main on rig.yml's port (BehaviorBoard) and its time, read and never set (ClockFromBoard, SetClock false: the board's time, which on a dome follows the timestamp generator; the ramp is timed on Rx timers alone). Its AnalogInput0 (1 kHz, in ADC counts) is published as Photodiode: plug the photodiode facing the screen into the board's ADC0 for the run. Ready once the board's time is read (HarpClockRead) and the first ADC0 reading has arrived (CalibrationReady, this workflow's own stage, ReadyGate's WorkflowStages), so a board sending no analog data stays short of Ready instead of failing at the first level (an empty reading window). The projector's window is here too, as the domes' DomeHardware has it: CoenRigs.Vision RawProjectorDisplay on DisplayDevice, full screen with no mesh mapping and no gamma correction.</Description>
         <Workflow>
           <Nodes>
-            <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Devices:ReadyGate.bonsai">
+            <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Devices:ReadyGate.bonsai">
               <PieceStages>HarpClockRead</PieceStages>
               <WorkflowStages>CalibrationReady</WorkflowStages>
             </Expression>
-            <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Devices:BehaviorBoard.bonsai">
+            <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Devices:BehaviorBoard.bonsai">
               <Name>BehaviorBoard-Main</Name>
               <CommandsSubjectName>BehaviorBoard-Main.Commands</CommandsSubjectName>
               <DataSubjectName>BehaviorBoard-Main.Data</DataSubjectName>
             </Expression>
-            <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Devices:ClockFromBoard.bonsai">
+            <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Devices:ClockFromBoard.bonsai">
               <Board>BehaviorBoard-Main</Board>
               <SetClock>false</SetClock>
               <BoardDataSubjectName>BehaviorBoard-Main.Data</BoardDataSubjectName>
@@ -124,7 +124,7 @@
             <Expression xsi:type="ExternalizedMapping">
               <Property Name="DisplayDevice" />
             </Expression>
-            <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Vision:RawProjectorDisplay.bonsai">
+            <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Vision:RawProjectorDisplay.bonsai">
               <DisplayDevice>First</DisplayDevice>
               <WindowState>Fullscreen</WindowState>
               <Width>1920</Width>
@@ -380,7 +380,7 @@
       </Expression>
       <Expression xsi:type="lv:StreamDevices">
         <Name>LiveView</Name>
-        <Description>Streams every rig.yml device this workflow publishes (its &lt;Device&gt;.Data) to app-rig-control's live view (OpenRigs.LiveView): data on TCP 5556, video on 5558, as in every lab workflow. Last, with nothing feeding it: it finds only subjects built before it.</Description>
+        <Description>Streams every rig.yml device this workflow publishes (its &lt;Device&gt;.Data) to app-rig-control's live view (CoenRigs.LiveView): data on TCP 5556, video on 5558, as in every lab workflow. Last, with nothing feeding it: it finds only subjects built before it.</Description>
         <lv:DataPort>5556</lv:DataPort>
         <lv:VideoPort>5558</lv:VideoPort>
       </Expression>

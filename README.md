@@ -13,7 +13,7 @@ This workflow drives the display and the board and writes the raw ramp, nothing 
 ## What It Takes
 
 - **The Photodiode on the behavior board's ADC0**, facing the screen. The workflow reads `AnalogInput0` (1 kHz, ADC counts). It is the same sensor that watches the sync square on DIPort0 in a session (one device, `DIPort0: { device: Photodiode }` in rig.yml's wiring); DIPort0 says only light or dark, so the gamma reads it on ADC0, which nothing else on the domes uses.
-- **The rig's own rig.yml** (`<ConfigRoot>\<RIG>\rig.yml`), read by lib-open-rigs' `ReadLabRig`. The hardware is the lab's device pieces, as in a session, never a board opened by hand (Pip, 16 Nov 2026): `ReadyGate`, `BehaviorBoard` (`BehaviorBoard-Main`) and `ClockFromBoard` (`SetClock` false: it reads the board's time and sets no clock), each from its rig.yml entry. A calibration has no experiment folder: lib-open-rigs' `NoExperimentFolder` declares `PathPrefix`, never published, so no piece logs. Ready waits for the board's time (`HarpClockRead`) and the workflow's own stage (ReadyGate's `WorkflowStages`), `CalibrationReady` (the first ADC0 reading).
+- **The rig's own rig.yml** (`<ConfigRoot>\<RIG>\rig.yml`), read by lib-coen-rigs' `ReadLabRig`. The hardware is the lab's device pieces, as in a session, never a board opened by hand (Pip, 16 Nov 2026): `ReadyGate`, `BehaviorBoard` (`BehaviorBoard-Main`) and `ClockFromBoard` (`SetClock` false: it reads the board's time and sets no clock), each from its rig.yml entry. A calibration has no experiment folder: lib-coen-rigs' `NoExperimentFolder` declares `PathPrefix`, never published, so no piece logs. Ready waits for the board's time (`HarpClockRead`) and the workflow's own stage (ReadyGate's `WorkflowStages`), `CalibrationReady` (the first ADC0 reading).
 - **`DisplayDevice`** stays at `First`, the display the lab's dome windows open on: app-rig-control does not pass it. A dome whose projector is not Windows' first display needs it added to calibrations.toml's `[projector.rig]` and to that dome's own launch; a display the machine lacks stops the workflow at Start, naming `RawProjectorDisplay`.
 - **`Levels`** (default 80, the width of the lab's lookup tables). Each level shows for a fixed 0.5 s and is read from 0.2 s to 0.45 s after it appears; the period is not a property, so it cannot be set shorter than the read window.
 
@@ -27,7 +27,7 @@ This workflow drives the display and the board and writes the raw ramp, nothing 
 
 ## What It Writes
 
-The workflow writes `calibration\Projector-GammaRamp.csv` beside rig.yml with OpenRigs.Logging's `CsvWriter`, the lab's logger: columns `level` (0 to 1) and `reading` (the photodiode's mean, ADC counts), one row per level as it is read, replaced each run.
+The workflow writes `calibration\Projector-GammaRamp.csv` beside rig.yml with CoenRigs.Logging's `CsvWriter`, the lab's logger: columns `level` (0 to 1) and `reading` (the photodiode's mean, ADC counts), one row per level as it is read, replaced each run.
 
 Once the run completes, app-rig-control writes, into the same `calibration\`, where rig.yml's `projector: { meshPath, gammaPath }` points (`gammaPath: calibration/Projector-Gamma.bmp`, `meshPath: calibration/Projector-Mesh.csv`):
 
@@ -40,6 +40,6 @@ A ramp whose white is no brighter than its black is refused and no lookup is wri
 
 ## Setup
 
-`scripts\deploy.ps1` (or `.bonsai\Setup.ps1`) installs Bonsai and the packages: it syncs the `.venv` from `uv.lock` (uv must be on PATH), then runs the lab's one Bonsai setup from the open-rigs it pins, which also removes package folders `Bonsai.config` no longer names. The lab's packages come from lib-open-rigs; never bump them here by hand.
+`scripts\deploy.ps1` (or `.bonsai\Setup.ps1`) installs Bonsai and the packages: it syncs the `.venv` from `uv.lock` (uv must be on PATH), then runs the lab's one Bonsai setup from the coen-rigs it pins, which also removes package folders `Bonsai.config` no longer names. The lab's packages come from lib-coen-rigs; never bump them here by hand.
 
-Check a change without launching Bonsai: `uv run pytest` (`tests\test_workflow.py`, the lab's `workflow_lint` rules) and `scripts\check-workflow.ps1` (lib-open-rigs' check-workflow, from the open-rigs this repo pins; run `.bonsai\Setup.ps1` first).
+Check a change without launching Bonsai: `uv run pytest` (`tests\test_workflow.py`, the lab's `workflow_lint` rules) and `scripts\check-workflow.ps1` (lib-coen-rigs' check-workflow, from the coen-rigs this repo pins; run `.bonsai\Setup.ps1` first).

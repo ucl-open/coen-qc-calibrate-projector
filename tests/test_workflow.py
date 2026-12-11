@@ -1,10 +1,10 @@
-"""src\\main.bonsai against the lab's rules for a workflow's hardware (open_rigs.rigs.workflow_lint): the lab's device
+"""src\\main.bonsai against the lab's rules for a workflow's hardware (coen_rigs.rigs.workflow_lint): the lab's device
 pieces, never a board opened by hand (Pip, 16 Nov 2026), and the ramp's output file."""
 
 from pathlib import Path
 
 import pytest
-from open_rigs.rigs import workflow_lint as lint
+from coen_rigs.rigs import workflow_lint as lint
 
 ROOT = Path(__file__).parents[1]
 W, XSI = lint.W, lint.XSI
@@ -75,7 +75,7 @@ def test_read_lab_rig_and_no_experiment_folder_are_top_level(wf):
 
 
 def test_a_stop_ends_headless_bonsai(wf):
-    # The full-screen window's teardown held up would keep Bonsai running until the agent's kill: OpenRigs.Control's
+    # The full-screen window's teardown held up would keep Bonsai running until the agent's kill: CoenRigs.Control's
     # EndAfterStop ends it 2 s after the stop.
     assert wf.text.count("orcl:EndAfterStop") == 1
 
@@ -83,9 +83,9 @@ def test_the_projector_window_is_in_hardware(wf):
     # As the domes' DomeHardware has the projector: RawProjectorDisplay inside Hardware, its DisplayDevice mapped down
     # from the top level.
     nodes, _ = lint.nodes_and_edges(lint.child(wf.root, W + "Workflow"))
-    assert "OpenRigs.Vision:RawProjectorDisplay.bonsai" not in [n.get("Path") for n in nodes]
+    assert "CoenRigs.Vision:RawProjectorDisplay.bonsai" not in [n.get("Path") for n in nodes]
     hardware = next(n for n in nodes if n.findtext(W + "Name") == "Hardware")
     inner, edges = lint.nodes_and_edges(hardware.find(W + "Workflow"))
-    (display,) = [i for i, n in enumerate(inner) if n.get("Path") == "OpenRigs.Vision:RawProjectorDisplay.bonsai"]
+    (display,) = [i for i, n in enumerate(inner) if n.get("Path") == "CoenRigs.Vision:RawProjectorDisplay.bonsai"]
     (mapping,) = [a for a, b, _ in edges if b == display]
     assert [p.get("Name") for p in inner[mapping].iter(W + "Property")] == ["DisplayDevice"]
