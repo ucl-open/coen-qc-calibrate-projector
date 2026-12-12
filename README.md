@@ -2,7 +2,7 @@
 
 Calibrates a Coen Lab dome projector. Today it does the gamma: it shows a ramp of grey levels full screen and reads each one's brightness with the Photodiode on the behavior board's ADC0. app-rig-control fits the ramp into the lookup table that BonVision's `GammaCorrection` reads, where the rig's experiment workflows find it. Mesh mapping will join it here; until then it is done by hand with av-dome's `src\MeshMapping`.
 
-Run it from app-rig-control's Calibrations page. It is an open-rigs project under `ExperimentControl`, which the page launches, watches and stops.
+Run it from app-rig-control's Calibrations page. It is a lib-coen-rigs project under `ExperimentControl`, which the page launches, watches and stops.
 
 **Not yet run on a dome.** It builds, and app-rig-control's fit is tested on synthetic ramps; the first hardware run needs someone at the dome.
 
