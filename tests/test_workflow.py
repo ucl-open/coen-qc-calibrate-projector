@@ -103,6 +103,25 @@ def test_the_mesh_metrics_and_keys(mesh):
     assert sorted(k for k in keys if k != "ShiftKey") == ["Back", "Down", "Left", "Right", "Space", "Up"]
 
 
+def test_the_mesh_commands_are_steps_of_the_run(mesh):
+    # The keys reach only the rig PC, so the Calibrations page sends the same steps as commands (Move, Save, Back):
+    # each taken in Initialization onto a subject that the Points run subscribes, upstream of its Step scan, so a
+    # command acts only from Go to the last save, as a key does.
+    control = "{clr-namespace:CoenRigs.Control;assembly=CoenRigs.Control}"
+    nodes = {n.findtext(W + "Name"): n for n in mesh.root.iter(W + "Expression")}
+    init, init_edges = lint.scope(nodes["Initialization"])
+    taken = {}
+    for a, b, _ in init_edges:
+        combinator = init[a].find(W + "Combinator")
+        if combinator is not None and combinator.get(XSI) == "orcl:OnCommand" and init[b].get(XSI) == "rx:PublishSubject":
+            taken[combinator.findtext(control + "Name")] = init[b].findtext(W + "Name")
+    assert sorted(taken) == ["Back", "Move", "Save"]
+    points, edges = lint.scope(nodes["Points"])
+    (step,) = [i for i, n in enumerate(points) if n.findtext(W + "Name") == "Step"]
+    feeding = {points[i].findtext(W + "Name") for i in lint.upstream(edges, step) if points[i].get(XSI) == "SubscribeSubject"}
+    assert set(taken.values()) <= feeding
+
+
 def test_live_view_is_last_and_fed_by_nothing(wf):
     assert lint.live_view_problems(wf) == []
 
