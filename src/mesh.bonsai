@@ -266,14 +266,14 @@ Item2.Split(' ').Where(it != "").Select(it.Length &gt;= 1 &amp;&amp; it.LastInde
             </Expression>
             <Expression xsi:type="scr:ExpressionTransform">
               <Name>CheckGrid</Name>
-              <Description>The grid (Azimuths, AzimuthSpan, Rows: each row's elevation, bottom first) and Problem: empty for a grid, else why there is none (Azimuths below 1; an entry that is not a number, such as a comma; fewer than two rows; a row outside -90 to 90; rows not rising, or one twice).</Description>
+              <Description>The grid (Azimuths, AzimuthSpan, Rows: each row's elevation, bottom first) and Problem: empty for a grid, else why there is none (Azimuths below 3; an entry that is not a number, such as a comma; fewer than three rows, as app-rig-control fits no mesh to fewer than 3 by 3; a row outside -90 to 90; rows not rising, or one twice).</Description>
               <scr:Expression>new(
 Azimuths,
 AzimuthSpan,
 Rows,
-(Azimuths &lt; 1 ? "Azimuths must be at least 1, not " + Azimuths.ToString() + "." :
+(Azimuths &lt; 3 ? "Azimuths must be at least 3, not " + Azimuths.ToString() + "." :
 Rows.Any(double.IsNaN(it)) ? "ElevationRows is not a list of numbers: " + Text + ". Give each row's elevation in degrees, bottom row first, separated by spaces, with a point for decimals, such as -22.5 0 15 30 60 82.5." :
-Rows.Length &lt; 2 ? "ElevationRows has fewer than two rows: " + Text + ". Give each row's elevation in degrees, bottom row first, separated by spaces, with a point for decimals, such as -22.5 0 15 30 60 82.5." :
+Rows.Length &lt; 3 ? "ElevationRows has fewer than three rows: " + Text + ". Give each row's elevation in degrees, bottom row first, separated by spaces, with a point for decimals, such as -22.5 0 15 30 60 82.5." :
 Rows.Any(it &lt; -90.0 || it &gt; 90.0) ? "ElevationRows has a row outside -90 to 90 degrees: " + Text + ". Give each row's elevation in degrees, bottom row first, separated by spaces, with a point for decimals, such as -22.5 0 15 30 60 82.5." :
 string.Join(" ", Rows.Distinct().OrderBy(it).Select(it.ToString("R")).ToArray()) != string.Join(" ", Rows.Select(it.ToString("R")).ToArray()) ? "ElevationRows is not in rising order, each row once: " + Text + ". Give each row's elevation in degrees, bottom row first, separated by spaces, with a point for decimals, such as -22.5 0 15 30 60 82.5." :
 "") as Problem)</scr:Expression>

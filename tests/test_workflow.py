@@ -107,6 +107,9 @@ def test_the_mesh_grid_is_the_domes_marks_checked_at_start(mesh):
     assert named["GridProblem"] in lint.upstream(edges, throw) and named["GridProblem"] not in lint.upstream(edges, grid)
     assert named["GridOk"] in lint.upstream(edges, grid) and named["GridOk"] not in lint.upstream(edges, throw)
     assert grid < named["Points"]
+    # app-rig-control's mesh_grid fits no mesh to fewer than 3 elevations or 3 azimuths: such a grid is refused at Start.
+    check = "".join(inner[named["CheckGrid"]].itertext())
+    assert "Azimuths < 3 ?" in check and "Rows.Length < 3 ?" in check
     points, point_edges = lint.scope(nodes["Points"])
     (targets,) = [i for i, n in enumerate(points) if n.findtext(W + "Name") == "Targets"]
     feeding = {points[i].findtext(W + "Name") for i in lint.upstream(point_edges, targets) if points[i].get(XSI) == "SubscribeSubject"}
