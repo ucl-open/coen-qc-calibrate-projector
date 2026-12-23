@@ -67,7 +67,7 @@ def test_no_launch_property_but_the_lab_ones(wf):
     # The board piece reads rig.yml's port itself, so app-rig-control gives no PortName.
     top = lint.nodes_and_edges(lint.child(wf.root, W + "Workflow"))[0]
     names = {p.get("DisplayName") or p.get("Name") for n in top if n.get(XSI) == "ExternalizedMapping" for p in n.iter(W + "Property")}
-    own = {"main.bonsai": {"Levels"}, "mesh.bonsai": {"Azimuths", "Elevations", "AzimuthSpan", "LowerElevation", "UpperElevation"}}
+    own = {"main.bonsai": {"Levels"}, "mesh.bonsai": {"Azimuths", "ElevationRows", "AzimuthSpan"}}
     assert names == LAUNCH | own[wf.file]
 
 
@@ -84,16 +84,34 @@ def test_the_mesh_file_keeps_its_columns(mesh):
     assert mesh.text.count("orl:CsvWriter") == 1 and "<io:Overwrite>true</io:Overwrite>" in mesh.text
 
 
-def test_the_mesh_grid_defaults(mesh):
-    # app-rig-control's contract: 7 azimuths by 6 elevations over -135 to 135 and -22.5 to 82.5 degrees.
+def test_the_mesh_grid_is_the_domes_marks_checked_at_start(mesh):
+    # app-rig-control's contract: 7 azimuths over -135 to 135, in rows at the domes' marks, which are not evenly spaced
+    # (-22.5 0 15 30 60 82.5, as av-dome's fit script has them; 23 Dec 2026). The grid is read once at Start in
+    # MeshMapping, and reaches the run (Points) only through GridOk into MeshGrid; GridProblem stops the workflow with
+    # its message (ThrowError), so text that makes no grid never names a target. The grid's arithmetic is Bonsai's
+    # expression scripting: only a Bonsai run tests it (the handoff's headless run).
     nodes = {n.findtext(W + "Name"): n for n in mesh.root.iter(W + "Expression")}
-    inner, edges = lint.nodes_and_edges(nodes["Points"].find(W + "Workflow"))
-    defaults = {}
+    inner, edges = lint.scope(nodes["MeshMapping"])
+    defaults, properties = {}, []
     for a, b, _ in edges:
         if inner[a].get(XSI) == "ExternalizedMapping":
             (p,) = inner[a].iter(W + "Property")
             defaults[p.get("DisplayName")] = inner[b].find(W + "Combinator").findtext(W + "Value")
-    assert defaults == {"Azimuths": "7", "Elevations": "6", "AzimuthSpan": "270", "LowerElevation": "-22.5", "UpperElevation": "82.5"}
+            properties.append(b)
+    assert defaults == {"Azimuths": "7", "ElevationRows": "-22.5 0 15 30 60 82.5", "AzimuthSpan": "270"}
+    named = {n.findtext(W + "Name"): i for i, n in enumerate(inner)}
+    (throw,) = [i for i, n in enumerate(inner) if n.find(W + "Combinator") is not None and n.find(W + "Combinator").get(XSI).endswith(":ThrowError")]
+    grid = named["MeshGrid"]
+    assert inner[grid].get(XSI) == "rx:AsyncSubject"
+    assert set(properties) <= lint.upstream(edges, throw) & lint.upstream(edges, grid)
+    assert named["GridProblem"] in lint.upstream(edges, throw) and named["GridProblem"] not in lint.upstream(edges, grid)
+    assert named["GridOk"] in lint.upstream(edges, grid) and named["GridOk"] not in lint.upstream(edges, throw)
+    assert grid < named["Points"]
+    points, point_edges = lint.scope(nodes["Points"])
+    (targets,) = [i for i, n in enumerate(points) if n.findtext(W + "Name") == "Targets"]
+    feeding = {points[i].findtext(W + "Name") for i in lint.upstream(point_edges, targets) if points[i].get(XSI) == "SubscribeSubject"}
+    assert "MeshGrid" in feeding
+    assert not [n for n in points if n.get(XSI) == "ExternalizedMapping"]
 
 
 def test_the_mesh_metrics_and_keys(mesh):
@@ -101,6 +119,25 @@ def test_the_mesh_metrics_and_keys(mesh):
     assert "Point {0} of {1}: Azimuth {2:0.##}°, Elevation {3:0.##}°" in mesh.text
     keys = [f.text for f in mesh.root.iter("{clr-namespace:Bonsai.Windows.Input;assembly=Bonsai.Windows.Input}Filter")]
     assert sorted(k for k in keys if k != "ShiftKey") == ["Back", "Down", "Left", "Right", "Space", "Up"]
+
+
+def test_the_mesh_commands_are_steps_of_the_run(mesh):
+    # The keys reach only the rig PC, so the Calibrations page sends the same steps as commands (Move, Save, Back):
+    # each taken in Initialization onto a subject that the Points run subscribes, upstream of its Step scan, so a
+    # command acts only from Go to the last save, as a key does.
+    control = "{clr-namespace:CoenRigs.Control;assembly=CoenRigs.Control}"
+    nodes = {n.findtext(W + "Name"): n for n in mesh.root.iter(W + "Expression")}
+    init, init_edges = lint.scope(nodes["Initialization"])
+    taken = {}
+    for a, b, _ in init_edges:
+        combinator = init[a].find(W + "Combinator")
+        if combinator is not None and combinator.get(XSI) == "orcl:OnCommand" and init[b].get(XSI) == "rx:PublishSubject":
+            taken[combinator.findtext(control + "Name")] = init[b].findtext(W + "Name")
+    assert sorted(taken) == ["Back", "Move", "Save"]
+    points, edges = lint.scope(nodes["Points"])
+    (step,) = [i for i, n in enumerate(points) if n.findtext(W + "Name") == "Step"]
+    feeding = {points[i].findtext(W + "Name") for i in lint.upstream(edges, step) if points[i].get(XSI) == "SubscribeSubject"}
+    assert set(taken.values()) <= feeding
 
 
 def test_live_view_is_last_and_fed_by_nothing(wf):
